@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estúdio de Lives</title>
+<style>
+:root{--bg:#20252d;--pn:#2a303a;--ln:#3d4552;--tx:#e8ebf0;--mu:#97a0af;--ac:#5aa9ff;--rec:#ff4d4d}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button,select{font:inherit;color:var(--tx);background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ac)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+header h1{font-size:15px;margin:0 auto 0 0;font-weight:700;letter-spacing:.2px}
+#tally{width:10px;height:10px;border-radius:50%;background:var(--ln);display:inline-block;margin-right:8px}
+.rec #tally,.live #tally{background:var(--rec);animation:pl 1s infinite}
+@keyframes pl{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.rec #tally,.live #tally{animation:none}}
+#live.on{background:var(--rec);border-color:var(--rec)}
+dialog{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:18px;width:min(520px,92vw)}
+dialog::backdrop{background:#0009}
+dialog h2{margin:0 0 4px;font-size:16px}
+dialog label{display:block;margin:10px 0 3px;color:var(--mu);font-size:13px}
+dialog input,dialog select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:7px 9px;font:inherit}
+dialog .hint{font-size:12px;color:var(--mu);margin:4px 0 0}
+dialog code{background:var(--bg);padding:1px 5px;border-radius:4px;user-select:all;word-break:break-all}
+dialog .bt{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+#go{background:var(--rec);border-color:var(--rec)}
+#lvmsg{min-height:20px;margin-top:10px;font-size:13px}
+#rec.on{background:var(--rec);border-color:var(--rec)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px}
+#wrap{position:relative;aspect-ratio:16/9;max-width:100%;max-height:100%;height:100%;background:#000;border:1px solid var(--ln)}
+#wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+#ov{touch-action:none;cursor:crosshair}
+#panels{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:1px;background:var(--ln);border-top:1px solid var(--ln);height:230px}
+.pn{background:var(--bg);padding:8px 10px;overflow:auto}
+.pn h2{font-size:13px;margin:0 0 6px;font-weight:700}
+.row{display:flex;align-items:center;gap:4px;padding:3px 4px;border-radius:6px}
+.row.sel{background:var(--pn);outline:1px solid var(--ac)}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.row.off .nm{color:var(--mu);text-decoration:line-through}
+.row button{padding:1px 6px;border-color:transparent;background:transparent}
+.add{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.add button{padding:3px 8px;font-size:13px}
+.mx{display:grid;grid-template-columns:1fr 90px auto;gap:6px;align-items:center;padding:3px 0}
+.mx .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#msg{color:var(--mu);font-size:12px;padding:4px 12px;border-top:1px solid var(--ln);min-height:26px}
+@media (max-width:800px){#panels{grid-template-columns:1fr;height:320px}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="tally"></span>Estúdio de Lives</h1>
+  <label>Transição <select id="tr"><option value="fade">Fade</option><option value="cut">Corte</option></select></label>
+  <button id="proj" title="Abre uma janela com a saída final. Compartilhe essa janela no Discord, Meet, Zoom ou OBS.">Câmera virtual (janela)</button>
+  <button id="pip" title="Mini janela flutuante com a saída final">Mini janela</button>
+  <button id="live">📡 Ao vivo</button>
+  <button id="rec">● Gravar</button>
+</header>
+<main>
+  <div id="stage"><div id="wrap"><canvas id="cv" width="1280" height="720"></canvas><canvas id="ov" width="1280" height="720"></canvas></div></div>
+  <div id="panels">
+    <section class="pn"><h2>Cenas</h2><div id="scl"></div><button id="adds" style="margin-top:6px">+ Nova cena</button></section>
+    <section class="pn"><h2>Fontes</h2>
+      <div class="add">
+        <button data-a="tela">🖥 Tela inteira</button>
+        <button data-a="janela">🪟 Janela</button>
+        <button data-a="jogo">🎮 Jogo</button>
+        <button data-a="aba">🌐 Aba do navegador</button>
+        <button data-a="cam">📷 Webcam</button>
+        <button data-a="mic">🎤 Microfone</button>
+        <button data-a="img">🖼 Imagem</button>
+        <button data-a="txt">T Texto</button>
+        <button data-a="cor">■ Cor</button>
+        <button data-a="ref">↺ De outra cena</button>
+      </div>
+      <div id="srl"></div>
+    </section>
+    <section class="pn"><h2>Áudio</h2><div id="mxl"></div></section>
+  </div>
+</main>
+<div id="msg" role="status">Adicione uma fonte para começar. Arraste na prévia para mover e use o canto inferior direito para redimensionar.</div>
+<input type="file" id="file" accept="image/*" hidden>
+<video id="pv" muted playsinline hidden></video>
+<dialog id="lv">
+  <h2>Transmitir ao vivo</h2>
+  <p class="hint">A Twitch recebe a saída do estúdio por WebRTC (WHIP), em H264 e Opus. A chave fica só na memória desta aba e não é salva.</p>
+  <label for="twcid">Client ID do seu app na Twitch (opcional, para buscar a chave sozinho)</label>
+  <input id="twcid" autocomplete="off" placeholder="cole o Client ID">
+  <p class="hint">Crie o app em dev.twitch.tv/console e cadastre esta URL de retorno: <code id="cb"></code></p>
+  <div class="bt" style="justify-content:flex-start"><button id="twcon">Conectar com a Twitch</button><span id="twst" class="hint" style="align-self:center"></span></div>
+  <label for="skey">Chave de transmissão</label>
+  <input id="skey" type="password" autocomplete="off" placeholder="ou cole a chave do painel da Twitch">
+  <label for="whipurl">Servidor WHIP</label>
+  <input id="whipurl" value="https://g.webrtc.live-video.net:4443/v2/offer">
+  <label for="kbps">Qualidade</label>
+  <select id="kbps"><option value="3000">3 Mbps</option><option value="4500" selected>4,5 Mbps</option><option value="6000">6 Mbps</option></select>
+  <div id="lvmsg" role="status"></div>
+  <div class="bt"><button id="lvx">Fechar</button><button id="go">Iniciar transmissão</button></div>
+</dialog>
+<script>
+if(window.opener&&location.hash.includes('access_token')){
+  const q=new URLSearchParams(location.hash.slice(1));
+  window.opener.postMessage({twtoken:q.get('access_token'),state:q.get('state')},location.origin);window.close();
+}
+const W=1280,H=720,$=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),ov=$('#ov'),oc=ov.getContext('2d');
+const sn=document.createElement('canvas');sn.width=W;sn.height=H;const sc=sn.getContext('2d');
+let scenes=[{name:'Cena 1',items:[]}],cur=0,sel=null,uid=0,fadeT=0,drag=null,out=null,mr=null,chunks=[];
+const AC=new (window.AudioContext||window.webkitAudioContext)(),dest=AC.createMediaStreamDestination();
+const say=t=>$('#msg').textContent=t;
+function el(t,c,x,f){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(f)e.onclick=f;return e}
+
+/* ---------- fontes ---------- */
+const hints={tela:'monitor',janela:'window',jogo:'window',aba:'browser'};
+const names={tela:'Tela',janela:'Janela',jogo:'Jogo',aba:'Aba',cam:'Webcam',mic:'Microfone',img:'Imagem',txt:'Texto',cor:'Cor'};
+function place(it,w,h){const k=Math.min(1,W*.6/w,H*.6/h);it.w=w*k;it.h=h*k;it.x=(W-it.w)/2;it.y=(H-it.h)/2;it.ar=w/h}
+function hook(s){
+  const t=s.stream&&s.stream.getAudioTracks();
+  if(t&&t.length){s.node=AC.createMediaStreamSource(new MediaStream(t));s.gain=AC.createGain();s.node.connect(s.gain);s.gain.connect(dest)}
+}
+function addItem(s,name,w,h){
+  const it={id:++uid,name,x:0,y:0,w:0,h:0,ar:1,vis:true,s};
+  if(w)place(it,w,h);
+  scenes[cur].items.push(it);sel=it;updateAudio();render();return it;
+}
+function renderText(s){
+  const c=s.el||(s.el=document.createElement('canvas')),x=c.getContext('2d');
+  x.font='700 '+s.size+'px system-ui,sans-serif';
+  c.width=Math.ceil(x.measureText(s.text).width)+24;c.height=Math.ceil(s.size*1.4);
+  x.font='700 '+s.size+'px system-ui,sans-serif';x.fillStyle=s.color;x.textBaseline='middle';x.fillText(s.text,12,c.height/2);
+}
+async function add(a){
+  try{
+    if(AC.state!=='running')await AC.resume();
+    if(hints[a]){
+      const st=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:hints[a],frameRate:60},audio:true});
+      const v=await mkVideo(st),s={type:'video',el:v,stream:st,vol:1};hook(s);
+      const it=addItem(s,names[a],v.videoWidth,v.videoHeight);
+      st.getVideoTracks()[0].onended=()=>{removeItem(it);say('A captura "'+it.name+'" foi encerrada.')};
+      if(a==='jogo')say('Dica: jogos em tela cheia exclusiva podem aparecer pretos. Use o modo janela ou janela sem bordas.');
+    }else if(a==='cam'){
+      const st=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720},audio:false});
+      const v=await mkVideo(st);addItem({type:'video',el:v,stream:st,vol:1},names[a],v.videoWidth,v.videoHeight);
+    }else if(a==='mic'){
+      const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+      const s={type:'mic',stream:st,vol:1};hook(s);addItem(s,names[a]);
+    }else if(a==='img'){$('#file').click()}
+    else if(a==='txt'){
+      const t=prompt('Texto:','Ao vivo');if(!t)return;
+      const s={type:'txt',text:t,size:72,color:'#ffffff',vol:1};renderText(s);addItem(s,'Texto: '+t,s.el.width,s.el.height);
+    }else if(a==='cor'){
+      const s={type:'cor',color:'#2b6cff',vol:1};addItem(s,names[a],1280,720);
+    }else if(a==='ref'){
+      const all=[...new Set(scenes.flatMap(x=>x.items).map(i=>i.s))];
+      if(!all.length)return say('Ainda não há fontes em nenhuma cena.');
+      const list=all.map((s,i)=>(i+1)+') '+scenes.flatMap(x=>x.items).find(i=>i.s===s).name).join('\n');
+      const n=parseInt(prompt('Reutilizar qual fonte?\n'+list),10);
+      const s=all[n-1];if(!s)return;
+      const base=scenes.flatMap(x=>x.items).find(i=>i.s===s),it=addItem(s,base.name,0,0);
+      Object.assign(it,{x:base.x,y:base.y,w:base.w,h:base.h,ar:base.ar});
+    }
+  }catch(e){say(e.name==='NotAllowedError'?'Permissão negada ou captura cancelada.':'Não foi possível abrir a fonte: '+e.message)}
+}
+function mkVideo(st){return new Promise(r=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.onloadedmetadata=()=>v.play().then(()=>r(v));v.srcObject=st})}
+$('#file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();im.onload=()=>addItem({type:'img',el:im,vol:1},f.name,im.naturalWidth,im.naturalHeight);im.src=URL.createObjectURL(f);e.target.value='';
+};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>add(b.dataset.a));
+function removeItem(it){
+  for(const sc of scenes){const i=sc.items.indexOf(it);if(i>-1)sc.items.splice(i,1)}
+  if(sel===it)sel=null;
+  if(!scenes.some(x=>x.items.some(i=>i.s===it.s))){
+    if(it.s.stream)it.s.stream.getTracks().forEach(t=>t.stop());
+    if(it.s.node){it.s.node.disconnect();it.s.gain.disconnect()}
+  }
+  render();
+}
+function updateAudio(){
+  const all=new Set(scenes.flatMap(x=>x.items).map(i=>i.s));
+  all.forEach(s=>{if(s.gain){const on=scenes[cur].items.some(i=>i.s===s&&i.vis);s.gain.gain.value=on&&!s.muted?s.vol:0}});
+}
+
+/* ---------- cenas ---------- */
+function setScene(i){
+  if(i===cur)return;
+  if($('#tr').value==='fade'){sc.drawImage(cv,0,0);fadeT=performance.now()}
+  cur=i;sel=null;updateAudio();render();
+}
+$('#adds').onclick=()=>{scenes.push({name:'Cena '+(scenes.length+1),items:[]});setScene(scenes.length-1)};
+
+/* ---------- interface ---------- */
+function render(){
+  const sl=$('#scl');sl.replaceChildren();
+  scenes.forEach((s,i)=>{
+    const r=el('div','row'+(i===cur?' sel':''));
+    const n=el('span','nm',s.name,()=>setScene(i));n.ondblclick=()=>{const t=prompt('Nome da cena:',s.name);if(t){s.name=t;render()}};
+    r.append(n);
+    if(scenes.length>1)r.append(el('button','','✕',()=>{
+      if(!confirm('Excluir "'+s.name+'"?'))return;
+      const rm=[...s.items];scenes.splice(i,1);cur=Math.min(cur,scenes.length-1);sel=null;
+      rm.forEach(it=>{if(!scenes.some(x=>x.items.some(j=>j.s===it.s))){if(it.s.stream)it.s.stream.getTracks().forEach(t=>t.stop());if(it.s.node){it.s.node.disconnect();it.s.gain.disconnect()}}});
+      updateAudio();render();
+    }));
+    sl.append(r);
+  });
+  const sr=$('#srl');sr.replaceChildren();
+  const items=scenes[cur].items;
+  if(!items.length)sr.append(el('div','',"Esta cena está vazia. Adicione uma fonte acima."));
+  [...items].reverse().forEach(it=>{
+    const r=el('div','row'+(it===sel?' sel':'')+(it.vis?'':' off'));
+    r.append(el('button','',it.vis?'👁':'—',()=>{it.vis=!it.vis;updateAudio();render()}));
+    const n=el('span','nm',it.name,()=>{sel=it;render()});
+    n.ondblclick=()=>{const t=prompt('Nome da fonte:',it.name);if(t){it.name=t;render()}};
+    r.append(n);
+    if(it.s.type==='txt')r.append(el('button','','✎',()=>{const t=prompt('Texto:',it.s.text);if(t){it.s.text=t;renderText(it.s);it.name='Texto: '+t;it.ar=it.s.el.width/it.s.el.height;it.h=it.w/it.ar;render()}}));
+    if(it.s.type==='cor')r.append(el('button','','🎨',()=>{const c=document.createElement('input');c.type='color';c.value=it.s.color;c.oninput=()=>it.s.color=c.value;c.click()}));
+    r.append(el('button','','↑',()=>mv(it,1)),el('button','','↓',()=>mv(it,-1)),el('button','','✕',()=>removeItem(it)));
+    sr.append(r);
+  });
+  const mx=$('#mxl');mx.replaceChildren();
+  const au=items.filter(i=>i.s.gain);
+  if(!au.length)mx.append(el('div','','Nenhuma fonte com áudio nesta cena. Tela, aba e microfone podem trazer áudio.'));
+  au.forEach(it=>{
+    const r=el('div','mx'),v=document.createElement('input');
+    v.type='range';v.min=0;v.max=1.5;v.step=.01;v.value=it.s.vol;v.setAttribute('aria-label','Volume de '+it.name);
+    v.oninput=()=>{it.s.vol=+v.value;updateAudio()};
+    const m=el('button','',it.s.muted?'🔇':'🔊',()=>{it.s.muted=!it.s.muted;updateAudio();render()});
+    r.append(el('span','nm',it.name),v,m);mx.append(r);
+  });
+}
+function mv(it,d){const a=scenes[cur].items,i=a.indexOf(it),j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];render()}
+addEventListener('keydown',e=>{if(e.key==='Delete'&&sel&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))removeItem(sel)});
+
+/* ---------- edição na prévia ---------- */
+const pt=e=>{const r=ov.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
+ov.onpointerdown=e=>{
+  const p=pt(e),items=scenes[cur].items;ov.setPointerCapture(e.pointerId);
+  if(sel&&items.includes(sel)&&Math.abs(p.x-(sel.x+sel.w))<28&&Math.abs(p.y-(sel.y+sel.h))<28){drag={m:'r'};return}
+  const it=[...items].reverse().find(i=>i.vis&&i.w&&p.x>=i.x&&p.x<=i.x+i.w&&p.y>=i.y&&p.y<=i.y+i.h);
+  sel=it||null;if(it)drag={m:'m',dx:p.x-it.x,dy:p.y-it.y};render();
+};
+ov.onpointermove=e=>{
+  if(!drag||!sel)return;const p=pt(e);
+  if(drag.m==='m'){sel.x=p.x-drag.dx;sel.y=p.y-drag.dy}
+  else{sel.w=Math.max(30,p.x-sel.x);sel.h=sel.s.type==='cor'?Math.max(30,p.y-sel.y):sel.w/sel.ar}
+};
+ov.onpointerup=()=>drag=null;
+
+/* ---------- composição ---------- */
+function draw(){
+  ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  for(const it of scenes[cur].items){
+    if(!it.vis||!it.w)continue;const s=it.s;
+    if(s.type==='cor'){ctx.fillStyle=s.color;ctx.fillRect(it.x,it.y,it.w,it.h)}
+    else if(s.el&&(s.type!=='video'||s.el.readyState>=2))ctx.drawImage(s.el,it.x,it.y,it.w,it.h);
+  }
+  if(fadeT){const a=1-(performance.now()-fadeT)/400;if(a<=0)fadeT=0;else{ctx.globalAlpha=a;ctx.drawImage(sn,0,0);ctx.globalAlpha=1}}
+}
+function overlay(){
+  oc.clearRect(0,0,W,H);
+  if(sel&&scenes[cur].items.includes(sel)&&sel.w){
+    oc.strokeStyle='#5aa9ff';oc.lineWidth=3;oc.strokeRect(sel.x,sel.y,sel.w,sel.h);
+    oc.fillStyle='#5aa9ff';oc.fillRect(sel.x+sel.w-10,sel.y+sel.h-10,20,20);
+  }
+  requestAnimationFrame(overlay);
+}
+overlay();
+/* O relógio roda em um Worker para a saída não congelar quando você troca para o jogo (a aba fica em segundo plano). */
+try{
+  const wk=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'],{type:'text/javascript'})));
+  wk.onmessage=draw;
+}catch(e){setInterval(draw,33)}
+
+/* ---------- saída: gravar, câmera virtual, mini janela ---------- */
+function output(){
+  if(!out)out=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
+  return out;
+}
+$('#rec').onclick=()=>{
+  const b=$('#rec');
+  if(mr&&mr.state==='recording'){mr.stop();return}
+  const types=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mt=types.find(t=>MediaRecorder.isTypeSupported(t));
+  mr=new MediaRecorder(output(),{mimeType:mt,videoBitsPerSecond:6e6});chunks=[];
+  mr.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  mr.onstop=()=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
+    a.download='live-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.webm';a.click();
+    b.textContent='● Gravar';b.classList.remove('on');document.body.classList.remove('rec');say('Gravação salva em '+a.download+'.');
+  };
+  mr.start(1000);b.textContent='■ Parar';b.classList.add('on');document.body.classList.add('rec');say('Gravando…');
+};
+$('#proj').onclick=()=>{
+  const w=window.open('','saida_estudio','width=960,height=540');
+  if(!w)return say('O navegador bloqueou a janela. Permita pop-ups para este site.');
+  w.document.title='Saída do Estúdio';
+  w.document.body.style.cssText='margin:0;background:#000';
+  w.document.body.innerHTML='<video autoplay muted playsinline style="width:100vw;height:100vh;object-fit:contain"></video>';
+  w.document.querySelector('video').srcObject=output();
+  say('Saída aberta. No Discord, Meet, Zoom ou OBS, escolha compartilhar a janela "Saída do Estúdio". Para usar como webcam de verdade, veja a observação na resposta.');
+};
+$('#pip').onclick=async()=>{
+  const v=$('#pv');v.srcObject=output();
+  try{await v.play();await v.requestPictureInPicture()}catch(e){say('Mini janela indisponível neste navegador.')}
+};
+
+/* ---------- Ao vivo: Twitch (login) + WHIP (envio) ---------- */
+const lv=$('#lv'),CB=location.origin+location.pathname,lm=t=>$('#lvmsg').textContent=t;
+let pc=null,whipLoc=null,twTok=null;
+$('#cb').textContent=CB;
+try{$('#twcid').value=localStorage.getItem('twcid')||''}catch(e){}
+$('#live').onclick=()=>{if(pc)stopLive();else lv.showModal()};
+$('#lvx').onclick=()=>lv.close();
+$('#twcon').onclick=()=>{
+  const id=$('#twcid').value.trim();
+  if(!id)return lm('Cole o Client ID do seu app, ou digite a chave manualmente.');
+  if(location.protocol==='file:')return lm('O login da Twitch só funciona com a página hospedada em https (GitHub Pages).');
+  try{localStorage.setItem('twcid',id)}catch(e){}
+  const st=crypto.randomUUID();sessionStorage.setItem('twst',st);
+  const w=window.open('https://id.twitch.tv/oauth2/authorize?'+new URLSearchParams({client_id:id,redirect_uri:CB,response_type:'token',scope:'channel:read:stream_key',state:st}),'twlogin','width=520,height=700');
+  if(!w)lm('O navegador bloqueou o popup. Permita pop-ups para este site.');
+};
+addEventListener('message',async e=>{
+  if(e.origin!==location.origin||!e.data||!e.data.twtoken)return;
+  if(e.data.state!==sessionStorage.getItem('twst'))return lm('Login recusado: o código de verificação não confere.');
+  twTok=e.data.twtoken;const cid=$('#twcid').value.trim();
+  const get=async p=>{const r=await fetch('https://api.twitch.tv/helix/'+p,{headers:{Authorization:'Bearer '+twTok,'Client-Id':cid}});if(!r.ok)throw new Error('Twitch respondeu '+r.status);return(await r.json()).data[0]};
+  try{
+    const u=await get('users'),k=await get('streams/key?broadcaster_id='+u.id);
+    $('#skey').value=k.stream_key;$('#twst').textContent='Conectado como '+u.display_name;lm('Chave carregada. Pode iniciar a transmissão.');
+  }catch(err){lm('Não consegui buscar a chave: '+err.message+'. Você ainda pode colar a chave manualmente.')}
+});
+$('#go').onclick=async()=>{
+  const url=$('#whipurl').value.trim(),key=$('#skey').value.trim();
+  if(!url||!key)return lm('Informe a chave de transmissão.');
+  if(!scenes.some(s=>s.items.length))return lm('Adicione ao menos uma fonte antes de transmitir.');
+  if(AC.state!=='running')await AC.resume();
+  lm('Conectando…');
+  try{
+    pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}],bundlePolicy:'max-bundle'});
+    const st=output(),txs=st.getTracks().map(t=>pc.addTransceiver(t,{direction:'sendonly',streams:[st]}));
+    const vt=txs.find(x=>x.sender.track.kind==='video');
+    vt.setCodecPreferences(RTCRtpSender.getCapabilities('video').codecs.filter(c=>/H264|rtx|red|ulpfec/.test(c.mimeType)));
+    try{const p=vt.sender.getParameters();if(!p.encodings||!p.encodings.length)p.encodings=[{}];p.encodings[0].maxBitrate=+$('#kbps').value*1000;await vt.sender.setParameters(p)}catch(e){}
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(r=>{if(pc.iceGatheringState==='complete')return r();pc.onicegatheringstatechange=()=>pc.iceGatheringState==='complete'&&r();setTimeout(r,2500)});
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/sdp',Authorization:'Bearer '+key},body:pc.localDescription.sdp});
+    if(!res.ok)throw new Error('o servidor respondeu '+res.status+(res.status===401||res.status===403?' (chave inválida)':''));
+    const loc=res.headers.get('Location');whipLoc=loc?new URL(loc,url).href:null;
+    await pc.setRemoteDescription({type:'answer',sdp:await res.text()});
+    pc.onconnectionstatechange=()=>{if(pc&&(pc.connectionState==='failed'||pc.connectionState==='closed')){stopLive();say('A transmissão caiu. Clique em Ao vivo para tentar de novo.')}};
+    lv.close();document.body.classList.add('live');$('#live').textContent='■ Encerrar live';$('#live').classList.add('on');say('Você está ao vivo. Pode levar alguns segundos para aparecer na Twitch.');
+  }catch(err){
+    if(pc){pc.close();pc=null}
+    lm('Falhou: '+(err.message==='Failed to fetch'?'o navegador não conseguiu falar com o servidor (pode ser bloqueio CORS ou conexão). Veja a observação na resposta.':err.message));
+  }
+};
+function stopLive(){
+  if(pc){pc.close();pc=null}
+  if(whipLoc){fetch(whipLoc,{method:'DELETE'}).catch(()=>{});whipLoc=null}
+  document.body.classList.remove('live');$('#live').textContent='📡 Ao vivo';$('#live').classList.remove('on');say('Transmissão encerrada.');
+}
+</script>
+</body>
+</html>
