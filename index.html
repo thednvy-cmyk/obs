@@ -123,7 +123,7 @@ const cv=$('#cv'),ctx=cv.getContext('2d'),ov=$('#ov'),oc=ov.getContext('2d');
 const sn=document.createElement('canvas');sn.width=W;sn.height=H;const sc=sn.getContext('2d');
 let scenes=[{name:'Cena 1',items:[]}],cur=0,sel=null,uid=0,fadeT=0,brs=[],drag=null,out=null,mr=null,chunks=[];
 const AC=new (window.AudioContext||window.webkitAudioContext)(),dest=AC.createMediaStreamDestination();
-const say=t=>$('#msg').textContent=t;
+const say=(t,w)=>{const m=$('#msg');m.textContent=t;m.style.color=w?'#ffb454':'';m.style.fontWeight=w?'600':''};
 function el(t,c,x,f){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(f)e.onclick=f;return e}
 
 /* ---------- fontes ---------- */
@@ -341,10 +341,9 @@ function syncBrowsers(){
   });
 }
 async function addBrowser(){
-  let u=$('#nvu').value.trim();if(!u)return;
+  let u=$('#nvu').value.trim();if(!u)return $('#nvm').textContent='Digite o endereço da página.';
   if(!/^https?:\/\//i.test(u))u='https://'+u;
   let host;try{host=new URL(u).hostname}catch(e){return $('#nvm').textContent='Endereço inválido.'}
-  if(!window.CropTarget)return $('#nvm').textContent='Este navegador não permite incluir a página na saída. Use Chrome ou Edge.';
   const pw=Math.max(200,+$('#nvw').value||1280),ph=Math.max(200,+$('#nvh').value||720);
   nv.close();if(AC.state!=='running')await AC.resume();
   const w=document.createElement('div'),f=document.createElement('iframe');
@@ -352,16 +351,18 @@ async function addBrowser(){
   w.append(f);$('#bl').append(w);
   const s={type:'video',el:null,stream:null,vol:1,wrap:w,frame:f,url:u,pw,ph};
   brs.push(s);const it=addItem(s,host,pw,ph);
+  if(!window.CropTarget||!navigator.mediaDevices.getDisplayMedia)return say('A página foi adicionada, mas aparece só na prévia: este navegador não consegue incluí-la na saída. Use o Chrome ou o Edge no computador.',true);
   await new Promise(r=>setTimeout(r,400));
   try{
     say('Na janela do navegador, escolha compartilhar "Esta aba".');
     const st=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true,preferCurrentTab:true,selfBrowserSurface:'include'});
     const tr=st.getVideoTracks()[0];
+    if(typeof tr.cropTo!=='function'){st.getTracks().forEach(t=>t.stop());throw new Error('na janela de compartilhamento, escolha "Esta aba"')}
     await tr.cropTo(await CropTarget.fromElement(w));
     s.stream=st;s.el=await mkVideo(st);hook(s);updateAudio();render();
     tr.onended=()=>{removeItem(it);say('O compartilhamento da aba foi encerrado.')};
     say('Página na cena. Use o 🖱 da lista para interagir com ela e o ↻ para recarregar.');
-  }catch(e){say('A página aparece só na prévia, sem ir para a saída: '+e.message)}
+  }catch(e){say('A página está só na prévia e não vai para a saída: '+e.message+'. Remova a fonte e adicione de novo para tentar outra vez.',true)}
 }
 $('#proj').textContent='Saída virtual (janela)';
 
