@@ -21,6 +21,9 @@ header h1{font-size:15px;margin:0 auto 0 0;font-weight:700;letter-spacing:.2px}
 #live.on{background:var(--rec);border-color:var(--rec)}
 dialog{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:18px;width:min(520px,92vw)}
 dialog::backdrop{background:#0009}
+#bl{position:absolute;inset:0;pointer-events:none}
+#bl>div{position:absolute;background:#000;overflow:hidden;display:none}
+#bl iframe{border:0;transform-origin:0 0;display:block}
 dialog h2{margin:0 0 4px;font-size:16px}
 dialog label{display:block;margin:10px 0 3px;color:var(--mu);font-size:13px}
 dialog input,dialog select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:7px 9px;font:inherit}
@@ -61,7 +64,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
   <button id="rec">● Gravar</button>
 </header>
 <main>
-  <div id="stage"><div id="wrap"><canvas id="cv" width="1280" height="720"></canvas><canvas id="ov" width="1280" height="720"></canvas></div></div>
+  <div id="stage"><div id="wrap"><canvas id="cv" width="1280" height="720"></canvas><div id="bl"></div><canvas id="ov" width="1280" height="720"></canvas></div></div>
   <div id="panels">
     <section class="pn"><h2>Cenas</h2><div id="scl"></div><button id="adds" style="margin-top:6px">+ Nova cena</button></section>
     <section class="pn"><h2>Fontes</h2>
@@ -69,7 +72,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
         <button data-a="tela">🖥 Tela inteira</button>
         <button data-a="janela">🪟 Janela</button>
         <button data-a="jogo">🎮 Jogo</button>
-        <button data-a="aba">🌐 Aba do navegador</button>
+        <button data-a="aba">🌐 Navegador (URL)</button>
         <button data-a="cam">📷 Webcam</button>
         <button data-a="mic">🎤 Microfone</button>
         <button data-a="img">🖼 Imagem</button>
@@ -85,6 +88,15 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 <div id="msg" role="status">Adicione uma fonte para começar. Arraste na prévia para mover e use o canto inferior direito para redimensionar.</div>
 <input type="file" id="file" accept="image/*" hidden>
 <video id="pv" muted playsinline hidden></video>
+<dialog id="nv">
+  <h2>Fonte de navegador</h2>
+  <p class="hint">A página abre dentro do estúdio, na própria cena. Alertas, overlays e chats costumam funcionar. Alguns sites bloqueiam esse tipo de incorporação. Requer Chrome ou Edge.</p>
+  <label for="nvu">Endereço da página</label>
+  <input id="nvu" placeholder="https://exemplo.com" autocomplete="off">
+  <div style="display:flex;gap:8px"><div style="flex:1"><label for="nvw">Largura (px)</label><input id="nvw" type="number" value="1280"></div><div style="flex:1"><label for="nvh">Altura (px)</label><input id="nvh" type="number" value="720"></div></div>
+  <div id="nvm" class="hint" role="status" style="min-height:18px;margin-top:8px"></div>
+  <div class="bt"><button id="nvx">Cancelar</button><button id="nvc">Adicionar à cena</button></div>
+</dialog>
 <dialog id="lv">
   <h2>Transmitir ao vivo</h2>
   <p class="hint">A Twitch recebe a saída do estúdio por WebRTC (WHIP), em H264 e Opus. A chave fica só na memória desta aba e não é salva.</p>
@@ -109,7 +121,7 @@ if(window.opener&&location.hash.includes('access_token')){
 const W=1280,H=720,$=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d'),ov=$('#ov'),oc=ov.getContext('2d');
 const sn=document.createElement('canvas');sn.width=W;sn.height=H;const sc=sn.getContext('2d');
-let scenes=[{name:'Cena 1',items:[]}],cur=0,sel=null,uid=0,fadeT=0,drag=null,out=null,mr=null,chunks=[];
+let scenes=[{name:'Cena 1',items:[]}],cur=0,sel=null,uid=0,fadeT=0,brs=[],drag=null,out=null,mr=null,chunks=[];
 const AC=new (window.AudioContext||window.webkitAudioContext)(),dest=AC.createMediaStreamDestination();
 const say=t=>$('#msg').textContent=t;
 function el(t,c,x,f){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(f)e.onclick=f;return e}
@@ -133,8 +145,9 @@ function renderText(s){
   c.width=Math.ceil(x.measureText(s.text).width)+24;c.height=Math.ceil(s.size*1.4);
   x.font='700 '+s.size+'px system-ui,sans-serif';x.fillStyle=s.color;x.textBaseline='middle';x.fillText(s.text,12,c.height/2);
 }
-async function add(a){
+async function add(a,go){
   try{
+    if(a==='aba'&&!go){$('#nv').showModal();return}
     if(AC.state!=='running')await AC.resume();
     if(hints[a]){
       const st=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:hints[a],frameRate:60},audio:true});
@@ -218,6 +231,7 @@ function render(){
     n.ondblclick=()=>{const t=prompt('Nome da fonte:',it.name);if(t){it.name=t;render()}};
     r.append(n);
     if(it.s.type==='txt')r.append(el('button','','✎',()=>{const t=prompt('Texto:',it.s.text);if(t){it.s.text=t;renderText(it.s);it.name='Texto: '+t;it.ar=it.s.el.width/it.s.el.height;it.h=it.w/it.ar;render()}}));
+    if(it.s.wrap)r.append(el('button','',it.s.interact?'🖱✓':'🖱',()=>{it.s.interact=!it.s.interact;render()}),el('button','','↻',()=>{it.s.frame.src=it.s.url}));
     if(it.s.type==='cor')r.append(el('button','','🎨',()=>{const c=document.createElement('input');c.type='color';c.value=it.s.color;c.oninput=()=>it.s.color=c.value;c.click()}));
     r.append(el('button','','↑',()=>mv(it,1)),el('button','','↓',()=>mv(it,-1)),el('button','','✕',()=>removeItem(it)));
     sr.append(r);
@@ -262,7 +276,7 @@ function draw(){
   if(fadeT){const a=1-(performance.now()-fadeT)/400;if(a<=0)fadeT=0;else{ctx.globalAlpha=a;ctx.drawImage(sn,0,0);ctx.globalAlpha=1}}
 }
 function overlay(){
-  oc.clearRect(0,0,W,H);
+  syncBrowsers();oc.clearRect(0,0,W,H);
   if(sel&&scenes[cur].items.includes(sel)&&sel.w){
     oc.strokeStyle='#5aa9ff';oc.lineWidth=3;oc.strokeRect(sel.x,sel.y,sel.w,sel.h);
     oc.fillStyle='#5aa9ff';oc.fillRect(sel.x+sel.w-10,sel.y+sel.h-10,20,20);
@@ -308,6 +322,48 @@ $('#pip').onclick=async()=>{
   const v=$('#pv');v.srcObject=output();
   try{await v.play();await v.requestPictureInPicture()}catch(e){say('Mini janela indisponível neste navegador.')}
 };
+
+/* ---------- fonte de navegador por URL ---------- */
+const nv=$('#nv');
+$('#nvx').onclick=()=>nv.close();
+$('#nvc').onclick=addBrowser;
+function syncBrowsers(){
+  const sx=ov.getBoundingClientRect().width/W;
+  brs=brs.filter(s=>{
+    if(!scenes.some(x=>x.items.some(i=>i.s===s))){s.wrap.remove();return false}
+    const it=scenes[cur].items.find(i=>i.s===s&&i.vis),w=s.wrap;
+    if(!it){w.style.display='none';return true}
+    w.style.display='block';
+    w.style.left=it.x*sx+'px';w.style.top=it.y*sx+'px';w.style.width=it.w*sx+'px';w.style.height=it.h*sx+'px';
+    s.frame.style.transform='scale('+(it.w*sx/s.pw)+')';
+    w.style.pointerEvents=s.interact?'auto':'none';w.style.zIndex=s.interact?5:0;
+    return true;
+  });
+}
+async function addBrowser(){
+  let u=$('#nvu').value.trim();if(!u)return;
+  if(!/^https?:\/\//i.test(u))u='https://'+u;
+  let host;try{host=new URL(u).hostname}catch(e){return $('#nvm').textContent='Endereço inválido.'}
+  if(!window.CropTarget)return $('#nvm').textContent='Este navegador não permite incluir a página na saída. Use Chrome ou Edge.';
+  const pw=Math.max(200,+$('#nvw').value||1280),ph=Math.max(200,+$('#nvh').value||720);
+  nv.close();if(AC.state!=='running')await AC.resume();
+  const w=document.createElement('div'),f=document.createElement('iframe');
+  f.src=u;f.style.width=pw+'px';f.style.height=ph+'px';f.allow='autoplay';
+  w.append(f);$('#bl').append(w);
+  const s={type:'video',el:null,stream:null,vol:1,wrap:w,frame:f,url:u,pw,ph};
+  brs.push(s);const it=addItem(s,host,pw,ph);
+  await new Promise(r=>setTimeout(r,400));
+  try{
+    say('Na janela do navegador, escolha compartilhar "Esta aba".');
+    const st=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true,preferCurrentTab:true,selfBrowserSurface:'include'});
+    const tr=st.getVideoTracks()[0];
+    await tr.cropTo(await CropTarget.fromElement(w));
+    s.stream=st;s.el=await mkVideo(st);hook(s);updateAudio();render();
+    tr.onended=()=>{removeItem(it);say('O compartilhamento da aba foi encerrado.')};
+    say('Página na cena. Use o 🖱 da lista para interagir com ela e o ↻ para recarregar.');
+  }catch(e){say('A página aparece só na prévia, sem ir para a saída: '+e.message)}
+}
+$('#proj').textContent='Saída virtual (janela)';
 
 /* ---------- Ao vivo: Twitch (login) + WHIP (envio) ---------- */
 const lv=$('#lv'),CB=location.origin+location.pathname,lm=t=>$('#lvmsg').textContent=t;
